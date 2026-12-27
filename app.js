@@ -163,6 +163,7 @@ function runway() {
   const n = Math.floor(b / S.draw);
   return n < 1 ? 'Less than one month at your current draw' : `Lasts about ${n} more month${n > 1 ? 's' : ''} at ${usd(S.draw)} a month`;
 }
+const quickCard = () => `<button class="card row" data-a="quick">${badge('M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.500 2.500M15.500 15.500L18 18M18 6l-2.500 2.500M8.500 15.500L6 18', 'var(--c4)')}<span class="grow"><b>Suggest a budget</b><br><span class="sm dim">Targets based on last month’s totals</span></span><span class="lnk">Open</span></button>`;
 const SCREENS = {
   home() {
     const l = left(), a = totalA(S.cur), s = totalS(S.cur), p = pool(), g = star(), n = lastDay(S.cur), now = mon(today()) === S.cur ? +today().slice(8) : 1, days = n - now + 1, t = tip(), k = streak();
@@ -175,6 +176,7 @@ const SCREENS = {
       <section><p class="dim">Left to spend in ${mName(S.cur)}</p><p class="amt num ${l < 0 ? 'red' : ''}">${usd(l)}</p>
         <p class="dim">${l > 0 ? `${l / days < 100 ? 'Less than $1' : 'About ' + usd(Math.floor(l / days / 100) * 100)} a day for ${days} more day${days > 1 ? 's' : ''}` : l < 0 ? 'You have spent more than you assigned this month' : a ? 'Everything assigned has been spent' : 'Assign money to start the month'}</p>
         ${a ? `<div style="margin-top:16px">${bar(s, a, s > a)}</div><div class="row sm" style="margin-top:8px"><span>${usd(s)} spent</span><span class="dim">${usd(a)} assigned</span></div>` : ''}</section>
+      ${quickCard()}
       <section>${spendCard(now)}</section>
       <section><div class="row"><h2>Savings goal</h2>${more('goals', g ? 'All goals' : 'Goals')}</div>${g ? `<button class="li" style="padding:10px 0 0" data-a="goal" data-v="${g.id}"><div class="row"><b>${esc(g.name)}</b><span class="num">${g.target ? Math.min(100, Math.floor(saved(g) / g.target * 100)) : 0}%</span></div>${bar(saved(g), g.target)}<span class="sm dim">${usd(saved(g))} of ${usd(g.target)}</span></button>` : `<p class="dim" style="margin:4px 0 12px">Leftover money goes to your starred goal at month’s end.</p><button class="btn alt" data-a="goal">Add a goal</button>`}</section>
       <section><div class="row"><h2>Upcoming bills</h2>${more('rec')}</div>${up.map(recRow).join('') || '<p class="dim" style="margin:4px 0 12px">Add phone plans, subscriptions and other monthly bills to see them before they’re due.</p><button class="btn alt" data-a="rec">Add a bill</button>'}</section>
@@ -202,7 +204,7 @@ const SCREENS = {
     const p = pool();
     return top('Budget', `<button class="lnk" data-a="cat">Add category</button>`) +
       `<div class="pool row"><span><b>${usd(p)}</b><br>${p < 0 ? totalA(S.cur) ? 'more assigned than you have. Lower a category below.' : 'overspent last month. New money covers this first.' : p ? 'ready to assign' : 'Every dollar has a job'}</span>${p > 0 ? '<button class="btn" data-a="assign">Assign it</button>' : ''}</div>
-      <button class="card row" data-a="quick">${badge('M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.500 2.500M15.500 15.500L18 18M18 6l-2.500 2.500M8.500 15.500L6 18', 'var(--c4)')}<span class="grow"><b>Suggest a budget</b><br><span class="sm dim">Targets based on last month’s totals</span></span><span class="lnk">Open</span></button>
+      ${quickCard()}
       <section style="padding-block:4px">${cats().map(c => { const a = assigned(S.cur, c.id), s = spent(S.cur, c.id), o = s > a;
         return `<button class="li row" style="display:flex" data-a="cat" data-v="${c.id}">${cBadge(c.id)}<span class="grow"><span class="row"><b>${esc(c.name)}</b><span class="num ${o ? 'red' : ''}">${o ? usd(s - a) + ' over' : usd(a - s) + ' left'}</span></span>${bar(s, a, o, color(c.id))}<span class="sm dim">${usd(s)} of ${usd(a)}${c.target && c.target !== a ? `, target ${usd(c.target)}` : ''}</span></span></button>`; }).join('') || '<p class="dim">Add a category to start.</p>'}</section>
       <button class="card row" data-a="tab" data-v="goals">${badge(I.goals, 'var(--c7)')}<span class="grow"><b>Savings goals</b><br><span class="sm dim">${usd(sum(goals(), saved))} saved</span></span><span class="lnk">Open</span></button>`;
@@ -604,5 +606,10 @@ const wake = () => { catchUp(); if (!$('#sheet').open) { render(); if (S.ready &
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.ready && !$('#sheet').open) wake(); });
 addEventListener('storage', e => { if (e.key === KEY) { S = read() || blank(); if (!$('#sheet').open) render(); } });
 wake();
-if ('serviceWorker' in navigator && window.self === window.top && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && window.self === window.top && location.protocol === 'https:') {
+  // When a newer version arrives, load it, unless something is being typed.
+  const had = !!navigator.serviceWorker.controller; let done1 = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !done1 && S.ready && !$('#sheet').open) { done1 = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
+}
 }
