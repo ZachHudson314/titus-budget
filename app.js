@@ -202,6 +202,7 @@ const SCREENS = {
     const p = pool();
     return top('Budget', `<button class="lnk" data-a="cat">Add category</button>`) +
       `<div class="pool row"><span><b>${usd(p)}</b><br>${p < 0 ? totalA(S.cur) ? 'more assigned than you have. Lower a category below.' : 'overspent last month. New money covers this first.' : p ? 'ready to assign' : 'Every dollar has a job'}</span>${p > 0 ? '<button class="btn" data-a="assign">Assign it</button>' : ''}</div>
+      <button class="card row" data-a="quick">${badge('M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.500 2.500M15.500 15.500L18 18M18 6l-2.500 2.500M8.500 15.500L6 18', 'var(--c4)')}<span class="grow"><b>Suggest a budget</b><br><span class="sm dim">Targets based on last month’s totals</span></span><span class="lnk">Open</span></button>
       <section style="padding-block:4px">${cats().map(c => { const a = assigned(S.cur, c.id), s = spent(S.cur, c.id), o = s > a;
         return `<button class="li row" style="display:flex" data-a="cat" data-v="${c.id}">${cBadge(c.id)}<span class="grow"><span class="row"><b>${esc(c.name)}</b><span class="num ${o ? 'red' : ''}">${o ? usd(s - a) + ' over' : usd(a - s) + ' left'}</span></span>${bar(s, a, o, color(c.id))}<span class="sm dim">${usd(s)} of ${usd(a)}${c.target && c.target !== a ? `, target ${usd(c.target)}` : ''}</span></span></button>`; }).join('') || '<p class="dim">Add a category to start.</p>'}</section>
       <button class="card row" data-a="tab" data-v="goals">${badge(I.goals, 'var(--c7)')}<span class="grow"><b>Savings goals</b><br><span class="sm dim">${usd(sum(goals(), saved))} saved</span></span><span class="lnk">Open</span></button>`;
@@ -287,28 +288,98 @@ function histList() {
   }).join('') + (all.length > 300 ? '<p class="dim">Showing the newest 300. Search to find older ones.</p>' : '');
 }
 
+/* ---------- quick budget ----------
+   Suggests category targets from one month of totals, in whole dollars.
+   Order: giving, needs at last month's level, then savings and wants share the rest.
+   If it doesn't fit: wants drop up to half, then savings shrinks, then wants go to zero. */
+const kind = c => c.kind || (/fun|subscri|music|movie|game|cloth|shop|entertain/i.test(c.name) ? 'want' : 'need');
+const QB = () => S.qb ||= { inc: 0, give: 10, pace: 10, spare: 'save' };
+function share(total, w) {
+  const W = sum(w); if (!W) return w.map(() => 0);
+  const raw = w.map(x => total * x / W), out = raw.map(Math.floor); let left = total - sum(out);
+  raw.map((x, i) => [x - out[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { out[i]++; left--; } });
+  return out;
+}
+// rows: [{ id, giving, kind, tot }] with tot in cents. Returns targets in cents.
+function quickPlan(rows, q) {
+  const inc = Math.floor(q.inc / 100), gv = rows.filter(r => r.giving), D = r => Math.ceil(r.tot / 100), out = {};
+  const give = gv.length ? Math.round(inc * q.give / 100) : 0, need = rows.filter(r => !r.giving && r.kind === 'need'), want = rows.filter(r => !r.giving && r.kind === 'want');
+  const N = sum(need, D), W = sum(want, D), aim = Math.round(inc * q.pace / 100), room = inc - give - N; let sv = aim, w = W;
+  if (room <= 0) sv = w = 0;
+  else if (aim + W > room) { w = Math.min(room, W, Math.max(Math.ceil(W / 2), room - aim)); sv = Math.max(0, room - w); }
+  const extra = Math.max(0, room - sv - w); if (q.spare === 'want' && W) w += extra; else sv += extra;
+  need.forEach(r => out[r.id] = D(r) * 100);
+  share(w, want.map(D)).forEach((v, i) => out[want[i].id] = v * 100); share(give, gv.map(() => 1)).forEach((v, i) => out[gv[i].id] = v * 100);
+  const short = Math.max(0, -room) * 100, cut = (W - w) * 100, save = sv * 100;
+  const msg = short ? `Needs and giving come to ${usd(short)} more than you have. Lower a need, lower giving, or bring in more.`
+    : cut > 0 ? `This trims wants by ${usd(cut)}${sv < aim ? `, and savings still falls short of your ${q.pace}% target` : ` to reach your ${q.pace}% savings target`}.` : 'Last month’s spending fits.';
+  return { out, save, short, msg };
+}
+const lastTot = c => { const m = addM(S.cur, -1); return S.ready && totalS(m) ? spent(m, c.id) : c.tot || 0; };
+function quickFields() {
+  const q = QB(), opt = (g, v, t, on) => `<button type="button" data-a="qset" data-g="${g}" data-v="${v}" aria-pressed="${on}">${t}</button>`;
+  return `<label for="qi">Money you have each month</label>${money('qi', q.inc || S.draw)}<p class="dim sm" style="margin-top:6px">${S.draw ? `Include the ${usd(S.draw)} from savings, plus work and family support.` : 'Include work, gifts and family support.'}</p>
+    <p class="lab">What you spent last month</p>${cats().filter(c => !c.giving).map(c => `<div class="q3">${S.ready ? `<b>${esc(c.name)}</b>` : `<input type="text" id="n-${c.id}" value="${esc(c.name)}" aria-label="Category name" placeholder="Category" maxlength="30">`}${money('q-' + c.id, lastTot(c), c.name + ' last month')}<button type="button" class="kind" data-a="kind" data-v="${c.id}" data-k="${kind(c)}">${kind(c) === 'need' ? 'Need' : 'Want'}</button></div>`).join('')}
+    ${S.ready ? '' : '<button type="button" class="lnk" data-a="addcat">Add another category</button>'}<p class="dim sm">Tap Need or Want to switch it. Wants get trimmed first.</p>
+    <p class="lab">How much to save</p><div class="seg">${opt('pace', 5, 'Easy 5%', q.pace === 5)}${opt('pace', 10, 'Mid 10%', q.pace === 10)}${opt('pace', 20, 'Push 20%', q.pace === 20)}</div>
+    ${cats().some(c => c.giving) ? `<label for="qg">Giving, % of your money</label><input type="text" inputmode="numeric" id="qg" value="${q.give}" maxlength="3">` : ''}
+    <p class="lab">Extra money goes to</p><div class="seg">${opt('spare', 'save', 'Savings', q.spare === 'save')}${opt('spare', 'want', 'Wants', q.spare === 'want')}</div>`;
+}
+// Reads the form into state. Returns false if something isn't a number.
+function quickRead() {
+  const q = QB(), inc = cents($('#qi').value), g = $('#qg') ? Number($('#qg').value || 0) : 0, T = cats().filter(c => $('#q-' + c.id)).map(c => [c, cents($('#q-' + c.id).value)]);
+  if (Number.isNaN(inc) || !(g >= 0 && g <= 100) || T.some(([, t]) => Number.isNaN(t))) return false;
+  q.inc = inc; if ($('#qg')) q.give = g; T.forEach(([c, t]) => { c.tot = t; c.kind = $(`.kind[data-v="${c.id}"]`).dataset.k; });
+  return true;
+}
+const quickRows = () => cats().map(c => ({ id: c.id, giving: c.giving, kind: kind(c), tot: c.tot || 0 }));
+const quickReady = () => QB().inc >= 100 && cats().some(c => !c.giving && c.tot);
+function quickSheet() {
+  const m = addM(S.cur, -1);
+  sheet(form('Suggest a budget', `<p class="dim">${totalS(m) ? `Filled in from what you logged in ${mName(m)}. Change anything.` : 'Enter rough totals and get a target for each category.'}</p>${quickFields()}<div id="qo" aria-live="polite"></div>`, 'Use these targets', 'quick'));
+  if (!QB().inc) { const i = sum(S.tx.filter(t => t.type !== 'spend' && mon(t.date) === (totalS(m) ? m : S.cur)), t => t.amt); if (i > 0) $('#qi').value = val(i); }
+  quickDraw();
+}
+function quickDraw() {
+  if (!$('#qo')) return; const ok = quickRead(), go = ok && quickReady();
+  $('#sheet .btn.w').disabled = !go; err(ok ? '' : 'Use numbers only, like 45 or 45.50.');
+  if (!go) { $('#qo').innerHTML = ''; return; }
+  const p = quickPlan(quickRows(), QB()), M = Math.max(1, p.save, ...cats().map(c => Math.max(c.tot || 0, p.out[c.id])));
+  $('#qo').innerHTML = `<div class="note"><span class="dim">You could save each month</span><p class="amt num" style="font-size:36px">${usd(p.save)}</p><p class="${p.short ? 'red' : ''}">${p.msg}</p></div>
+    <div class="key sm dim" style="margin-top:14px"><span><i style="background:var(--base)"></i>Last month</span><span><i style="background:var(--accent)"></i>Suggested</span></div>
+    ${cats().map(c => { const v = p.out[c.id], d = v - (c.tot || 0); return `<div class="li"><div class="row"><b>${esc(c.name)}</b><b class="num">${usd(v)}</b></div>${c.giving ? '' : `<div class="two"><i style="width:${(c.tot || 0) / M * 100}%"></i><i style="width:${v / M * 100}%"></i></div>`}<span class="sm dim">${c.giving ? 'Set aside first' : Math.abs(d) < 100 ? 'About the same as last month' : `${usd(Math.abs(d))} ${d < 0 ? 'less' : 'more'} than last month`}</span></div>`; }).join('')}
+    <p class="dim sm" style="margin-top:12px">This changes your monthly targets. Money you already assigned this month stays where it is.${star() ? ` When you assign more than your targets, the extra goes to ${esc(star().name)}.` : ' Add a goal so your savings have somewhere to go.'}</p>`;
+}
+
 /* ---------- setup ---------- */
 const standalone = () => navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 const needsInstall = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !standalone() && window.self === window.top && !S.skip;
 function setup() {
-  const n = S.step, wrap = (h, p, body, btn, extra = '') => `<form class="setup" data-f="step" novalidate><div class="top">${n ? `<div class="steps" aria-label="Step ${n} of 4">${[1, 2, 3, 4].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>` : ''}<h1>${h}</h1><p>${p}</p></div><div class="body">${body}</div><div class="foot"><p class="err" id="err" role="alert"></p><button class="btn w">${btn}</button>${extra || (n ? '<button type="button" class="lnk" style="text-align:center" data-a="stepback">Back</button>' : '')}</div></form>`;
+  const n = S.step, wrap = (h, p, body, btn, extra = '') => `<form class="setup" data-f="step" novalidate><div class="top">${n ? `<div class="steps" aria-label="Step ${n} of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>` : ''}<h1>${h}</h1><p>${p}</p></div><div class="body">${body}</div><div class="foot"><p class="err" id="err" role="alert"></p><button class="btn w">${btn}</button>${extra || (n ? '<button type="button" class="lnk" style="text-align:center" data-a="stepback">Back</button>' : '')}</div></form>`;
   if (needsInstall()) return `<div class="setup"><div class="top"><h1>Put this on your Home Screen first</h1><p>Your budget is saved only inside the app on this phone. Safari and the Home Screen app keep separate copies, so add it before you type anything in.</p></div><div class="body"><ol><li>Tap the Share button in Safari. On newer iPhones, tap the three dots first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>, then open Titus’ Budget from your Home Screen.</li></ol></div><div class="foot"><button class="lnk" style="text-align:center" data-a="skip">Use it in the browser instead</button></div></div>`;
   return [
-    () => wrap('Titus’ Budget', 'Give every dollar a job, see what is left, and save for what matters.', `${verse(V.tower)}<div class="note"><b>Setup takes a few minutes.</b><p>You’ll enter your savings, a monthly target for each category, one goal, and the money you have right now.</p></div><p class="dim sm" style="margin-top:16px">Everything stays on this phone. There is no account and no backup, so deleting the app deletes your budget.</p>`, 'Start setup', '<button type="button" class="lnk" style="text-align:center" data-a="sample">Look around with sample numbers</button>'),
+    () => wrap('Titus’ Budget', 'Give every dollar a job, see what is left, and save for what matters.', `${verse(V.tower)}<div class="note"><b>Setup takes a few minutes.</b><p>Enter rough totals from last month and the app suggests a budget. Then add one goal and the money you have right now.</p></div><p class="dim sm" style="margin-top:16px">Everything stays on this phone. There is no account and no backup, so deleting the app deletes your budget.</p>`, 'Start setup', '<button type="button" class="lnk" style="text-align:center" data-a="sample">Look around with sample numbers</button>'),
     () => wrap('What’s in savings?', 'You’ll move part of it into your budget each month. This shows how long it will last.', `<label for="s1">Savings balance</label>${money('s1', S.savings)}<label for="s2">Amount to use each month</label>${money('s2', S.draw)}<div class="note" id="run">${runNote()}</div><p class="dim sm" style="margin-top:14px">Leave both blank if you don’t use savings. Don’t include money you’ve set aside for a goal; that comes later.</p>`, 'Next'),
-    () => wrap('Plan a normal month', 'About how much does each category need? Your best guess is fine, and you can change it anytime.', `<div class="pair dim sm" style="padding-top:12px"><span>Category</span><span>Monthly target</span></div>${cats().map(c => `<div class="pair"><input type="text" id="n-${c.id}" value="${esc(c.name)}" aria-label="Category name" maxlength="30">${money('t-' + c.id, c.target, c.name + ' target')}</div>`).join('')}<button type="button" class="lnk" data-a="addcat">Add another category</button><p class="dim sm">Clear a name to remove that category.</p>${verse(V.first)}`, 'Next'),
+    () => wrap('What did last month look like?', 'Rough totals are enough. The app uses them to suggest a budget.', quickFields(), 'Suggest my budget', '<button type="button" class="lnk" style="text-align:center" data-a="noquick">Set my own targets instead</button><button type="button" class="lnk" style="text-align:center" data-a="stepback">Back</button>'),
+    () => wrap(S.sug ? 'Your suggested budget' : 'Plan a normal month', S.sug ? 'Change any amount that doesn’t look right.' : 'About how much does each category need? Your best guess is fine, and you can change it anytime.', `${S.sug ? `<div class="note"><b>${S.sug.short ? 'This doesn’t fit yet' : `Leaves about ${usd(S.sug.save)} a month to save`}</b><p class="${S.sug.short ? 'red' : ''}">${S.sug.msg}</p></div>` : ''}<div class="pair dim sm" style="padding-top:12px"><span>Category</span><span>Monthly target</span></div>${cats().map(c => `<div class="pair"><input type="text" id="n-${c.id}" value="${esc(c.name)}" aria-label="Category name" maxlength="30">${money('t-' + c.id, c.target, c.name + ' target')}</div>`).join('')}<button type="button" class="lnk" data-a="addcat">Add another category</button><p class="dim sm">Clear a name to remove that category.</p>${verse(V.first)}`, 'Next'),
     () => { const g = S.goals[0] || { name: '', target: 0, start: 0 }; return wrap('What are you saving for?', 'Money left over at the end of each month goes here. You can add more goals later.', `<label for="g1">Goal</label><input type="text" id="g1" value="${esc(g.name)}" maxlength="40" placeholder="Laptop, trip, car repairs"><label for="g2">Amount you need</label>${money('g2', g.target)}<label for="g3">Already saved for it</label>${money('g3', g.start)}<p class="dim sm" style="margin-top:14px">Leave this blank to skip it for now.</p>`, 'Next'); },
     () => { const d = Math.min(S.draw, S.savings); return wrap('What do you have to spend now?', 'Count checking and cash. Leave out savings and goal money.', `${money('c1', 0, 'Money on hand', 'xl')}${d ? `<label class="check"><input type="checkbox" id="c2" checked>Also move ${usd(d)} from savings for ${mName(S.cur)}</label>` : ''}<div class="note"><b>Next, give it a job.</b><p>The app suggests how to split it across your categories. Change anything before you save.</p></div>${verse(V.little)}`, 'Finish and assign'); }
   ][n]();
 }
 function runNote() { const a = S.savings, d = S.draw; if (!a || !d) return 'Enter both amounts to see how long it lasts.'; const n = Math.floor(a / d); return n ? `<b>About ${n} month${n > 1 ? 's' : ''}</b><p>${usd(a)} at ${usd(d)} a month would last through ${mName(addM(S.cur, n - 1), { month: 'long', year: 'numeric' })}.</p>` : 'That is more than you have in savings.'; }
+const names = () => { const L = cats().filter(c => !$('#n-' + c.id) || $('#n-' + c.id).value.trim()); if (!L.length) return false; S.cats = L; L.forEach(c => { const e = $('#n-' + c.id); if (e) c.name = e.value.trim(); }); return true; };
 function stepSave() {
   const g = id => cents($('#' + id)?.value), bad = ids => ids.some(i => $('#' + i) && Number.isNaN(g(i)));
   const E = 'Use numbers only, like 45 or 45.50.';
   if (S.step === 1) { if (bad(['s1', 's2'])) return err(E); S.savings = g('s1'); S.draw = g('s2'); if (S.draw > S.savings) return err('The monthly amount is more than your savings.'); }
-  if (S.step === 2) { if (bad(cats().map(c => 't-' + c.id))) return err(E); if (!cats().some(c => $('#n-' + c.id).value.trim())) return err('Keep at least one category.'); S.cats = cats().map(c => ({ ...c, name: $('#n-' + c.id).value.trim(), target: g('t-' + c.id) })).filter(c => c.name); }
-  if (S.step === 3) { if (bad(['g2', 'g3'])) return err(E); const name = $('#g1').value.trim(); if (name && !g('g2')) return err('Add the amount you need.'); if (!name && (g('g2') || g('g3'))) return err('Give the goal a name.'); S.goals = name ? [{ id: S.goals[0]?.id || uid(), name, target: g('g2'), start: g('g3'), star: true }] : []; }
-  if (S.step === 4) {
+  if (S.step === 2) {
+    if (!quickRead()) return err(E); if (!names()) return err('Keep at least one category.');
+    if (!QB().inc) return err('Enter the money you have each month.'); if (!quickReady()) return err('Enter at least one total from last month.');
+    const p = quickPlan(quickRows(), QB()); cats().forEach(c => c.target = p.out[c.id]); S.sug = { save: p.save, short: p.short, msg: p.msg };
+  }
+  if (S.step === 3) { if (bad(cats().map(c => 't-' + c.id))) return err(E); if (!cats().some(c => $('#n-' + c.id).value.trim())) return err('Keep at least one category.'); S.cats = cats().map(c => ({ ...c, name: $('#n-' + c.id).value.trim(), target: g('t-' + c.id) })).filter(c => c.name); }
+  if (S.step === 4) { if (bad(['g2', 'g3'])) return err(E); const name = $('#g1').value.trim(); if (name && !g('g2')) return err('Add the amount you need.'); if (!name && (g('g2') || g('g3'))) return err('Give the goal a name.'); S.goals = name ? [{ id: S.goals[0]?.id || uid(), name, target: g('g2'), start: g('g3'), star: true }] : []; }
+  if (S.step === 5) {
     if (bad(['c1'])) return err(E);
     if (g('c1')) S.tx.push({ id: uid(), type: 'in', amt: g('c1'), src: 'Starting money', date: today() });
     if ($('#c2')?.checked) S.tx.push({ id: uid(), type: 'draw', amt: Math.min(S.draw, S.savings), date: today() });
@@ -325,7 +396,7 @@ function txSheet(t = {}, type = t.type || 'spend') {
   if (E && cat(t.cat)?.gone) list.push([t.cat, cat(t.cat).name]);
   sheet(form(E ? 'Edit entry' : 'Add', `${E ? '' : `<div class="seg" style="margin-top:8px"><button type="button" data-a="type" data-v="spend" aria-pressed="${type === 'spend'}">Spent</button><button type="button" data-a="type" data-v="in" aria-pressed="${type === 'in'}">Money in</button></div>`}
     ${money('amt', t.amt, 'Amount', 'xl')}
-    ${type === 'spend' ? `<p class="lab">Category and what’s left</p>${chips('cat', list, c)}<div id="nw" ${cat(c)?.giving ? 'hidden' : ''}><p class="lab">Need or want</p>${chips('need', [['need', 'Need'], ['want', 'Want']], t.need || S.last[c] || 'need')}</div>`
+    ${type === 'spend' ? `<p class="lab">Category and what’s left</p>${chips('cat', list, c)}<div id="nw" ${cat(c)?.giving ? 'hidden' : ''}><p class="lab">Need or want</p>${chips('need', [['need', 'Need'], ['want', 'Want']], t.need || S.last[c] || (cat(c) && kind(cat(c))) || 'need')}</div>`
       : `<p class="lab">From</p>${chips('src', [...new Set(['Odd job', 'Family or gift', 'Other', ...(t.src ? [t.src] : [])])].map(x => [x, x]), t.src || 'Odd job')}`}
     <label for="date">Date</label><input type="date" id="date" value="${t.date || today()}" max="${today()}">
     ${E ? '<button type="button" class="del" style="margin-top:12px" data-a="deltx" data-v="' + t.id + '">Delete entry</button>' : `<label class="check"><input type="checkbox" id="rep">Repeat every month</label><div id="repn" hidden><label for="rname">Name it</label><input type="text" id="rname" maxlength="40" placeholder="Phone plan"></div>`}`,
@@ -409,6 +480,7 @@ const FORMS = {
     catchUp(); done(id ? 'Saved' : type === 'spend' ? `Added ${usd(amt)}` : `${usd(amt)} added`);
     if (!id && type === 'in' && pool() > 0) assignSheet();
   },
+  quick() { if (!quickRead() || !quickReady()) return; const p = quickPlan(quickRows(), QB()); remove('Targets updated', () => cats().forEach(c => c.target = p.out[c.id])); },
   assign() {
     const A = S.A[S.cur] ??= {};
     cats().forEach(c => A[c.id] = (A[c.id] || 0) + cents($('#a-' + c.id).value));
@@ -474,7 +546,10 @@ const ACT = {
   ms: () => sheet(`<div class="pad"><div class="row"><h2>Milestones</h2><button class="icon" data-a="close" aria-label="Close">${ic(I.x)}</button></div>${MS.map(([id, t]) => `<div class="li row ${S.ms[id] ? '' : 'dim'}" style="display:flex"><span>${t}</span><span class="sm">${S.ms[id] ? toDate(S.ms[id]).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Not yet'}</span></div>`).join('')}${verse(V.weary)}</div>`),
   review: v => review(v), donereview: () => { S.review = null; save(); close(); render(); },
   stepback: () => { S.step--; save(); render(); }, skip: () => { S.skip = true; render(); },
-  addcat: () => { const keep = cats().map(c => [c, $('#n-' + c.id).value, cents($('#t-' + c.id).value) || 0]); keep.forEach(([c, n, t]) => { c.name = n; c.target = t; }); const c = { id: uid(), name: '', target: 0, giving: false }; S.cats.push(c); render(); $('#n-' + c.id).focus(); },
+  quick: quickSheet, noquick: () => { S.sug = null; S.step = 3; save(); render(); },
+  qset: (v, b) => { QB()[b.dataset.g] = b.dataset.g === 'pace' ? +v : v; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); quickDraw(); },
+  kind: (v, b) => { const k = b.dataset.k === 'need' ? 'want' : 'need'; b.dataset.k = k; b.textContent = k === 'need' ? 'Need' : 'Want'; quickDraw(); },
+  addcat: () => { if ($('#qi')) quickRead(); cats().forEach(c => { const n = $('#n-' + c.id), t = $('#t-' + c.id); if (n) c.name = n.value; if (t) c.target = cents(t.value) || 0; }); const c = { id: uid(), name: '', target: 0, giving: false }; S.cats.push(c); render(); $('#n-' + c.id).focus(); },
   wipe1: (v, b) => { b.textContent = 'Tap again to erase it all'; b.dataset.a = 'wipe2'; },
   wipe2: () => { const skip = S.skip; S = blank(); S.skip = skip; done('Erased'); },
   sample
@@ -483,7 +558,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a]')
 document.addEventListener('submit', e => { e.preventDefault(); FORMS[e.target.dataset.f](e.target); });
 document.addEventListener('input', e => {
   const i = e.target.id;
-  if (i.startsWith('a-')) remain(); else if (i === 'amt' || i === 'date') warn();
+  if (i.startsWith('a-')) remain(); else if (i.startsWith('q-') || i === 'qi' || i === 'qg') quickDraw(); else if (i === 'amt' || i === 'date') warn();
   else if (i === 'rep') { $('#repn').hidden = !e.target.checked; if (e.target.checked) $('#sheet').scrollTop = 9999; }
   else if (i === 'q') { q = e.target.value; $('#hl').innerHTML = histList(); }
   else if (i === 'tc') { trendCat = e.target.value; render(); $('#tc').focus(); }

@@ -106,3 +106,6 @@ tfoot td{font-weight:700;border-bottom:0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:up .22s ease-out}@keyframes up{from{transform:translateY(40px);opacity:0}}}
 .li+.btn{margin-top:10px}.li:has(+.btn){border:0}
+.q3{display:grid;grid-template-columns:minmax(0,1fr) 100px 68px;gap:8px;align-items:center;margin-bottom:8px}
+.kind{border-radius:12px;background:var(--soft);font-weight:600;font-size:14px;text-align:center;min-height:50px}.kind[data-k=need]{background:var(--accent);color:var(--on)}
+.two{display:grid;gap:3px;margin:8px 0 6px}.two i{height:8px;min-width:2px;border-radius:0 4px 4px 0;background:var(--base)}.two i+i{background:var(--accent)}

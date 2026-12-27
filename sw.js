@@ -1,5 +1,5 @@
 // Keeps the app working offline. Tries the network first so updates arrive.
-const CACHE = 'titus-budget-2';
+const CACHE = 'titus-budget-3';
 const FILES = ['./', 'index.html', 'style.css', 'tips.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(
