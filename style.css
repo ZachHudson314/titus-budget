@@ -109,3 +109,7 @@ tfoot td{font-weight:700;border-bottom:0}
 .q3{display:grid;grid-template-columns:minmax(0,1fr) 100px 68px;gap:8px;align-items:center;margin-bottom:8px}
 .kind{border-radius:12px;background:var(--soft);font-weight:600;font-size:14px;text-align:center;min-height:50px}.kind[data-k=need]{background:var(--accent);color:var(--on)}
 .two{display:grid;gap:3px;margin:8px 0 6px}.two i{height:8px;min-width:2px;border-radius:0 4px 4px 0;background:var(--base)}.two i+i{background:var(--accent)}
+#ptr{height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:10px;color:var(--dim);font-size:14px}
+#ptr i{width:20px;height:20px;border:2.5px solid var(--track);border-top-color:var(--accent);border-radius:50%;flex:none}
+#ptr.ease{transition:height .2s}#ptr.spin i{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.installed{overscroll-behavior-y:none}

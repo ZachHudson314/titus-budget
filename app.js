@@ -20,7 +20,7 @@ const val = c => c ? (c / 100).toFixed(c % 100 ? 2 : 0) : '';
 const cents = s => { s = String(s ?? '').replace(/[$,\s]/g, ''); return s === '' ? 0 : /^(\d+\.?\d{0,2}|\.\d{1,2})$/.test(s) && +s < 1e7 ? Math.round(+s * 100) : NaN; };
 
 /* ---------- state ---------- */
-const KEY = 'titus-budget';
+const KEY = 'titus-budget', VERSION = 5;
 let mem = null, saveFailed = false;
 const blank = () => ({ v: 1, ready: false, step: 0, sample: false, cur: mon(today()), first: mon(today()),
   cats: [['Giving', true], ['Food and eating out'], ['Gas and car'], ['School and books']].map(([name, giving]) => ({ id: uid(), name, target: 0, giving: !!giving })),
@@ -450,7 +450,7 @@ function recSheet(id) {
     ${r ? `<p class="dim sm" style="margin-top:14px">Next one is ${dName(recDate(r))}. Changes don’t affect past entries.</p><button type="button" class="del" data-a="delrec" data-v="${id}">Stop repeating</button>` : '<p class="dim sm" style="margin-top:14px">It logs itself on that day each month. If the day has already passed, it starts next month.</p>'}`, 'Save', 'rec', `data-id="${id || ''}"`));
 }
 function settings() {
-  sheet(form('Settings', `<label for="sb">Savings balance now</label>${money('sb', savingsNow())}<label for="sd">Amount to use each month</label>${money('sd', S.draw)}<div class="note"><b>This budget lives only on this phone</b><p>Deleting the app or clearing Safari’s website data erases it for good.</p></div><button type="button" class="del" style="margin-top:16px" data-a="wipe1">Erase everything and start over</button><p class="dim sm" style="margin-top:10px">Bible verses are from the Berean Standard Bible, which is in the public domain.</p>`, 'Save', 'settings'));
+  sheet(form('Settings', `<label for="sb">Savings balance now</label>${money('sb', savingsNow())}<label for="sd">Amount to use each month</label>${money('sd', S.draw)}<div class="note"><b>This budget lives only on this phone</b><p>Deleting the app or clearing Safari’s website data erases it for good.</p></div><button type="button" class="btn alt w" style="margin-top:16px" data-a="refresh">Check for updates</button><p class="dim sm" style="margin-top:6px">Version ${VERSION}. You can also pull down from the top of any screen. Your budget stays as it is.</p><button type="button" class="del" style="margin-top:16px" data-a="wipe1">Erase everything and start over</button><p class="dim sm" style="margin-top:10px">Bible verses are from the Berean Standard Bible, which is in the public domain.</p>`, 'Save', 'settings'));
 }
 function review(m) {
   const c = S.closed[m] || { sweep: 0, net: 0 }, inn = sum(S.tx.filter(t => t.type !== 'spend' && mon(t.date) === m), t => t.amt), over = S.cats.filter(c => spent(m, c.id) > assigned(m, c.id)), give = sum(S.cats.filter(c => c.giving), c => spent(m, c.id));
@@ -551,6 +551,7 @@ const ACT = {
   quick: quickSheet, noquick: () => { S.sug = null; S.step = 3; save(); render(); },
   qset: (v, b) => { QB()[b.dataset.g] = b.dataset.g === 'pace' ? +v : v; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); quickDraw(); },
   kind: (v, b) => { const k = b.dataset.k === 'need' ? 'want' : 'need'; b.dataset.k = k; b.textContent = k === 'need' ? 'Need' : 'Want'; quickDraw(); },
+  refresh: async (v, b) => { b.disabled = true; b.textContent = 'Checking'; if (!await refresh()) { b.disabled = false; b.textContent = 'Check for updates'; close(); } },
   addcat: () => { if ($('#qi')) quickRead(); cats().forEach(c => { const n = $('#n-' + c.id), t = $('#t-' + c.id); if (n) c.name = n.value; if (t) c.target = cents(t.value) || 0; }); const c = { id: uid(), name: '', target: 0, giving: false }; S.cats.push(c); render(); $('#n-' + c.id).focus(); },
   wipe1: (v, b) => { b.textContent = 'Tap again to erase it all'; b.dataset.a = 'wipe2'; },
   wipe2: () => { const skip = S.skip; S = blank(); S.skip = skip; done('Erased'); },
@@ -606,10 +607,37 @@ const wake = () => { catchUp(); if (!$('#sheet').open) { render(); if (S.ready &
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.ready && !$('#sheet').open) wake(); });
 addEventListener('storage', e => { if (e.key === KEY) { S = read() || blank(); if (!$('#sheet').open) render(); } });
 wake();
+/* ---------- updates ----------
+   Bump VERSION here and the cache name in sw.js together with every release.
+   The app looks for a newer version when it opens, when it comes back to the front, and on pull-to-refresh. */
+const busy = () => $('#sheet').open || (!S.ready && S.step > 0);
+let reg = null, stale = false, going = false;
+const reload = () => { if (!going) { going = true; location.reload(); } };
+const swap = () => { if (stale && !busy()) reload(); };
+$('#sheet').addEventListener('close', () => setTimeout(swap, 300));
 if ('serviceWorker' in navigator && window.self === window.top && location.protocol === 'https:') {
-  // When a newer version arrives, load it, unless something is being typed.
-  const had = !!navigator.serviceWorker.controller; let done1 = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !done1 && S.ready && !$('#sheet').open) { done1 = true; location.reload(); } });
-  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { stale = true; swap(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { reg = r; }).catch(() => {});
+  for (const ev of ['visibilitychange', 'pageshow', 'online']) (ev === 'visibilitychange' ? document : window).addEventListener(ev, () => { if (!document.hidden) reg?.update().catch(() => {}); });
+}
+async function refresh() {
+  try {
+    // Ask the server directly, so being offline never swaps a working app for an error.
+    const r = await fetch('./', { cache: 'no-store', signal: AbortSignal.timeout?.(8000) });
+    if (!r.ok || navigator.onLine === false) throw 0;
+    await reg?.update().catch(() => {}); reload(); return true;
+  } catch { toast('You’re offline. Try again when you’re connected.'); return false; }
+}
+/* Pull down from the top to refresh, only in the Home Screen app. Browsers have their own. */
+if (standalone()) {
+  document.documentElement.classList.add('installed');
+  const P = document.createElement('div'), GO = 70; P.id = 'ptr'; P.setAttribute('aria-hidden', 'true'); P.innerHTML = '<i></i><span></span>'; $('#app').before(P);
+  let y0 = null, d = 0, on = false;
+  const show = (h, t) => { P.style.height = h + 'px'; P.lastElementChild.textContent = t; P.firstElementChild.style.transform = `rotate(${h * 4}deg)`; };
+  document.addEventListener('touchstart', e => { d = 0; y0 = !on && scrollY <= 0 && e.touches.length === 1 && !busy() && !e.target.closest('#graph') ? e.touches[0].clientY : null; }, { passive: true });
+  document.addEventListener('touchmove', e => { if (y0 === null) return; d = Math.max(0, Math.min(110, (e.touches[0].clientY - y0) * .5)); P.classList.remove('ease'); show(d, d >= GO ? 'Release to refresh' : 'Pull to refresh'); }, { passive: true });
+  const end = async go => { if (y0 === null) return; y0 = null; P.classList.add('ease'); if (!go || d < GO) return show(0, ''); on = true; P.classList.add('spin'); show(56, 'Refreshing'); if (!await refresh()) { P.classList.remove('spin'); show(0, ''); on = false; } };
+  document.addEventListener('touchend', () => end(true)); document.addEventListener('touchcancel', () => end(false));
 }
 }
