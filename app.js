@@ -118,11 +118,25 @@ function milestones() {
 /* ---------- pieces ---------- */
 const ic = (d, n = 24) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const I = { home: 'M4 11l8-7 8 7v9H4z', budget: 'M4 6h16M4 12h11M4 18h7', add: 'M12 5v14M5 12h14', goals: 'M6 21V4h12l-3 4 3 4H6', back: 'M4 20V11M10 20V4M16 20v-6M21 20H3', gear: 'M4 7h9M18 7h2M4 17h2M11 17h9M15.5 4.5v5M8.5 14.500v5', x: 'M6 6l12 12M18 6L6 18', prev: 'M15 5l-7 7 7 7' };
-const bar = (a, b, over) => `<div class="bar${over ? ' over' : ''}"><i style="width:${b > 0 ? Math.min(100, Math.max(0, a / b * 100)) : a > 0 ? 100 : 0}%"></i></div>`;
+Object.assign(I, { repeat: 'M4 12V9a3 3 0 0 1 3-3h12l-3-3M20 12v3a3 3 0 0 1-3 3H5l3 3', pie: 'M12 3a9 9 0 1 0 9 9h-9zM16 3.5A9 9 0 0 1 20.500 8H16z' });
+// Each category gets an icon from its name and keeps one colour.
+const CI = [[/giv|tith|church|donat|mission/i, 'M12 20s-7.500-4.600-7.500-10A4.200 4.200 0 0 1 12 7.500 4.200 4.200 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10z'], [/food|eat|grocer|coffee|restaurant|dining/i, 'M7 3v7a2 2 0 0 0 2 0V3M8 11v10M5 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 1-3 7-3 10h3'],
+  [/gas|car|fuel|transport|bus/i, 'M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2M17 16v2'], [/school|book|class|tuition|college/i, 'M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14'], [/phone|bill|subscri|internet|utilit/i, 'M7 3h10v18H7zM11 18h2'],
+  [/fun|movie|game|music|entertain/i, 'M9 18V6l10-2v12M9 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0zM19 16a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0z'], [/home|rent|hous|dorm/i, 'M4 11l8-7 8 7v9H4z'], [/cloth|shop/i, 'M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0'], [/health|doctor|gym|fit/i, 'M12 5v14M5 12h14']];
+const TAG = 'M4 4h8l8 8-8 8-8-8zM8 8h.01';
+const color = id => { const i = S.cats.findIndex(c => c.id === id); return i < 0 ? 'var(--dim)' : `var(--c${i % 8 + 1})`; };
+const badge = (d, c) => `<span class="badge" style="--c:${c}">${ic(d, 20)}</span>`;
+const cBadge = id => badge((CI.find(([x]) => x.test(cat(id)?.name || '')) || [0, TAG])[1], color(id));
+const tBadge = t => t.type === 'spend' ? cBadge(t.cat) : t.type === 'move' ? badge(I.goals, 'var(--accent)') : badge('M12 20V5M6 11l6-6 6 6', 'var(--good)');
+const recDate = r => `${r.next}-${p2(Math.min(r.day, lastDay(r.next)))}`;
+const inDays = d => { const n = Math.round((toDate(d) - toDate(today())) / 864e5); return n <= 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`; };
+const upcoming = () => S.rec.map(r => ({ ...r, date: recDate(r) })).sort((a, b) => a.date < b.date ? -1 : 1);
+const cum = (m, d) => sum(spends(m).filter(t => +t.date.slice(8) <= d), t => t.amt);
+const bar = (a, b, over, c) => `<div class="bar${over ? ' over' : ''}"><i style="${c && !over ? `background:${c};` : ''}width:${b > 0 ? Math.min(100, Math.max(0, a / b * 100)) : a > 0 ? 100 : 0}%"></i></div>`;
 const money = (id, v = 0, label = '', xl = '') => `<div class="money ${xl}"><input type="text" inputmode="decimal" autocomplete="off" id="${id}" value="${val(v)}" placeholder="0" ${label ? `aria-label="${esc(label)}"` : ''}></div>`;
 const verse = v => `<p class="verse">“${v[1].replace(/[,;]$/, '')}”<cite>${v[0]}</cite></p>`;
 const row = (a, b, cls = '') => `<div class="row ${cls}"><span>${a}</span><span class="num">${b}</span></div>`;
-const top = (t, x = '') => `<div class="head row"><h1>${t}</h1>${x}</div>`;
+const top = (t, x = '') => `<div class="head row">${t === 'Goals' ? `<button class="icon" style="margin-left:-12px" data-a="tab" data-v="home" aria-label="Back to dashboard">${ic(I.prev)}</button>` : ''}<h1 class="grow">${t}</h1>${x}</div>`;
 const chips = (name, list, on) => `<div class="chips" data-group="${name}">${list.map(([v, t, s]) => `<button type="button" data-a="pick" data-v="${esc(v)}" aria-pressed="${v === on}">${esc(t)}${s ? `<small>${s}</small>` : ''}</button>`).join('')}</div>`;
 const picked = n => $(`[data-group=${n}] [aria-pressed=true]`)?.dataset.v;
 
@@ -151,38 +165,56 @@ function runway() {
 }
 const SCREENS = {
   home() {
-    const l = left(), a = totalA(S.cur), s = totalS(S.cur), p = pool(), g = star(), days = Math.max(1, lastDay(S.cur) - (mon(today()) === S.cur ? +today().slice(8) : 1) + 1), t = tip(), n = streak(), big = usd(l);
-    const toDraw = Math.min(S.draw - drawn(S.cur), savingsNow());
-    return `<div class="hero"><div class="row"><h2>Left to spend in ${mName(S.cur)}</h2><button class="icon" data-a="settings" aria-label="Settings">${ic(I.gear)}</button></div>
-      <p class="amt ${big.length > 6 ? 'long' : ''}">${big}</p>
-      <p>${l > 0 ? `${l / days < 100 ? 'Less than $1' : 'About ' + usd(Math.floor(l / days / 100) * 100)} a day for ${days} more day${days > 1 ? 's' : ''}` : l < 0 ? 'You have spent more than you assigned this month' : a ? 'Everything assigned has been spent' : 'Assign money to start the month'}</p>
-      ${a ? bar(s, a, s > a) + `<p class="sm" style="margin-top:6px">${usd(s)} spent of ${usd(a)} assigned</p>` : ''}</div>
+    const l = left(), a = totalA(S.cur), s = totalS(S.cur), p = pool(), g = star(), n = lastDay(S.cur), now = mon(today()) === S.cur ? +today().slice(8) : 1, days = n - now + 1, t = tip(), k = streak();
+    const toDraw = Math.min(S.draw - drawn(S.cur), savingsNow()), up = upcoming().filter(r => r.type === 'spend').slice(0, 3), gs = sum(goals(), saved), cash = p + l;
+    const recent = [...S.tx].sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? 1 : -1).slice(0, 5);
+    const more = (v, t = 'See all') => `<button class="lnk" data-a="tab" data-v="${v}">${t}</button>`;
+    return `<div class="head row"><h1>Dashboard</h1><button class="icon" data-a="settings" aria-label="Settings">${ic(I.gear)}</button></div>
       ${p > 0 ? `<div class="pool row"><span><b>${usd(p)}</b><br>ready to assign</span><button class="btn" data-a="assign">Assign it</button></div>`
         : p < 0 ? `<div class="pool row"><span><b>${usd(-p)}</b><br>${a ? 'assigned that you don’t have' : 'overspent last month. New money covers this first.'}</span>${a ? '<button class="btn" data-a="tab" data-v="budget">Fix it</button>' : ''}</div>` : ''}
-      <section>${g ? `<button class="li" style="padding:0" data-a="goal" data-v="${g.id}"><div class="row"><h2>${esc(g.name)}</h2><span class="num">${g.target ? Math.min(100, Math.floor(saved(g) / g.target * 100)) : 0}%</span></div><div class="bar" style="height:16px;border-radius:8px;margin:12px 0 8px"><i style="width:${g.target ? Math.min(100, saved(g) / g.target * 100) : 0}%"></i></div><span>${usd(saved(g))} saved of ${usd(g.target)}</span></button>`
-        : `<h2>No savings goal yet</h2><p class="dim" style="margin:6px 0 14px">Leftover money moves to your starred goal at month’s end.</p><button class="btn alt" data-a="goal">Add a goal</button>`}</section>
-      ${S.savings ? `<section><div class="row"><h2>Savings</h2><span class="num">${usd(savingsNow())}</span></div><p class="dim">${runway()}</p>
-        <button class="btn alt" style="margin-top:14px" data-a="draw">${toDraw > 0 ? `Move ${usd(toDraw)} into ${mName(S.cur)}` : 'Move money'}</button></section>` : ''}
+      <section><p class="dim">Left to spend in ${mName(S.cur)}</p><p class="amt num ${l < 0 ? 'red' : ''}">${usd(l)}</p>
+        <p class="dim">${l > 0 ? `${l / days < 100 ? 'Less than $1' : 'About ' + usd(Math.floor(l / days / 100) * 100)} a day for ${days} more day${days > 1 ? 's' : ''}` : l < 0 ? 'You have spent more than you assigned this month' : a ? 'Everything assigned has been spent' : 'Assign money to start the month'}</p>
+        ${a ? `<div style="margin-top:16px">${bar(s, a, s > a)}</div><div class="row sm" style="margin-top:8px"><span>${usd(s)} spent</span><span class="dim">${usd(a)} assigned</span></div>` : ''}</section>
+      <section>${spendCard(now)}</section>
+      <section><div class="row"><h2>Savings goal</h2>${more('goals', g ? 'All goals' : 'Goals')}</div>${g ? `<button class="li" style="padding:10px 0 0" data-a="goal" data-v="${g.id}"><div class="row"><b>${esc(g.name)}</b><span class="num">${g.target ? Math.min(100, Math.floor(saved(g) / g.target * 100)) : 0}%</span></div>${bar(saved(g), g.target)}<span class="sm dim">${usd(saved(g))} of ${usd(g.target)}</span></button>` : `<p class="dim" style="margin:4px 0 12px">Leftover money goes to your starred goal at month’s end.</p><button class="btn alt" data-a="goal">Add a goal</button>`}</section>
+      <section><div class="row"><h2>Upcoming bills</h2>${more('rec')}</div>${up.map(recRow).join('') || '<p class="dim" style="margin:4px 0 12px">Add phone plans, subscriptions and other monthly bills to see them before they’re due.</p><button class="btn alt" data-a="rec">Add a bill</button>'}</section>
+      <section><div class="row"><h2>Your money</h2><b class="num" style="font-size:20px">${usd(cash + savingsNow() + gs)}</b></div>
+        <div class="li row" style="display:flex">${badge('M4 7h16v11H4zM4 11h16', 'var(--c1)')}<span class="grow"><b>To spend</b><br><span class="sm dim">Checking and cash</span></span><span class="num">${usd(cash)}</span></div>
+        <div class="li row" style="display:flex">${badge('M5 10l7-6 7 6M6 10v8M10 10v8M14 10v8M18 10v8M4 20h16', 'var(--c3)')}<span class="grow"><b>Savings</b>${runway() ? `<br><span class="sm dim">${runway()}</span>` : ''}</span><span class="num">${usd(savingsNow())}</span></div>
+        <div class="li row" style="display:flex">${badge(I.goals, 'var(--c7)')}<span class="grow"><b>Goals</b></span><span class="num">${usd(gs)}</span></div>
+        ${S.savings ? `<button class="btn alt w" data-a="draw">${toDraw > 0 ? `Move ${usd(toDraw)} from savings for ${mName(S.cur)}` : 'Move savings'}</button>` : ''}</section>
+      <section><div class="row"><h2>Recent transactions</h2>${more('hist')}</div>${recent.map(t => txRow({ ...t, n: txName(t), sub: dName(t.date) })).join('') || '<p class="dim">Tap the plus button to add your first one.</p>'}</section>
       <section><h2>${t[0]}</h2><p style="margin-top:6px">${t[1]}</p>${verse(t[2])}<button class="lnk" data-a="tip">Next tip</button></section>
-      <section><button class="li row" style="display:flex;padding:0" data-a="ms"><span><b>${n} week${n === 1 ? '' : 's'} in a row</b><br><span class="dim">${Object.keys(S.ms).length} of ${MS.length} milestones reached</span></span><span class="lnk">See all</span></button></section>`;
+      <section><button class="li row" style="display:flex;padding:0" data-a="ms"><span><b>${k} week${k === 1 ? '' : 's'} in a row</b><br><span class="dim sm">${Object.keys(S.ms).length} of ${MS.length} milestones reached</span></span><span class="lnk">See all</span></button></section>`;
+  },
+  rec() {
+    const all = upcoming(), sp = all.filter(r => r.type === 'spend'), T = sum(sp, r => r.amt), m = S.cur, off = toDate(m + '-01').getDay(), n = lastDay(m);
+    const due = {}; S.rec.forEach(r => (due[Math.min(r.day, n)] ??= []).push(r));
+    const cells = Array.from({ length: off + n }, (_, i) => { const d = i - off + 1; if (d < 1) return '<span></span>'; const x = due[d] || []; return `<span class="${`${m}-${p2(d)}` === today() ? 'now' : ''}" ${x.length ? `aria-label="${d}: ${esc(x.map(r => r.name).join(', '))}"` : ''}>${d}<i>${x.slice(0, 3).map(r => `<u style="background:${r.type === 'in' ? 'var(--good)' : color(r.cat)}"></u>`).join('')}</i></span>`; }).join('');
+    const inn = all.filter(r => r.type === 'in');
+    return top('Recurring', '<button class="lnk" data-a="rec">Add bill</button>') +
+      `<section><p class="dim">Bills each month</p><p class="amt num">${usd(T)}</p><p class="dim">${sp.length ? `${sp.length} bill${sp.length > 1 ? 's' : ''}, ${usd(T * 12)} a year` : 'No bills yet'}</p></section>
+      <section><h2>${mName(m, { month: 'long', year: 'numeric' })}</h2><div class="cal"><b>S</b><b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b>${cells}</div></section>
+      <section><h2>Coming up</h2>${sp.map(recRow).join('') || '<p class="dim" style="margin:6px 0 12px">Add a bill once. It shows here before it’s due and logs itself on the day.</p><button class="btn alt" data-a="rec">Add a bill</button>'}</section>
+      ${inn.length ? `<section><h2>Money coming in</h2>${inn.map(recRow).join('')}</section>` : ''}`;
   },
   budget() {
     const p = pool();
     return top('Budget', `<button class="lnk" data-a="cat">Add category</button>`) +
       `<div class="pool row"><span><b>${usd(p)}</b><br>${p < 0 ? totalA(S.cur) ? 'more assigned than you have. Lower a category below.' : 'overspent last month. New money covers this first.' : p ? 'ready to assign' : 'Every dollar has a job'}</span>${p > 0 ? '<button class="btn" data-a="assign">Assign it</button>' : ''}</div>
-      <section style="padding-top:8px">${cats().map(c => { const a = assigned(S.cur, c.id), s = spent(S.cur, c.id), o = s > a;
-        return `<button class="li" data-a="cat" data-v="${c.id}"><div class="row"><b>${esc(c.name)}</b><span class="num ${o ? 'red' : ''}">${o ? usd(s - a) + ' over' : usd(a - s) + ' left'}</span></div>${bar(s, a, o)}<span class="sm dim">${usd(s)} spent of ${usd(a)} assigned${c.target ? `, target ${usd(c.target)}` : ''}</span></button>`; }).join('') || '<p class="dim">Add a category to start.</p>'}</section>
-      <section><h2>Repeating every month</h2>${S.rec.map(r => `<button class="li row" style="display:flex" data-a="rec" data-v="${r.id}"><span><b>${esc(r.name)}</b><br><span class="sm dim">${r.type === 'in' ? 'Money in' : esc(cat(r.cat)?.name)}, day ${r.day}</span></span><span class="num">${r.type === 'in' ? '+' : ''}${usd(r.amt)}</span></button>`).join('') || '<p class="dim" style="margin-top:6px">Turn on “Repeat every month” when you add something, and it logs itself from then on.</p>'}</section>`;
+      <section style="padding-block:4px">${cats().map(c => { const a = assigned(S.cur, c.id), s = spent(S.cur, c.id), o = s > a;
+        return `<button class="li row" style="display:flex" data-a="cat" data-v="${c.id}">${cBadge(c.id)}<span class="grow"><span class="row"><b>${esc(c.name)}</b><span class="num ${o ? 'red' : ''}">${o ? usd(s - a) + ' over' : usd(a - s) + ' left'}</span></span>${bar(s, a, o, color(c.id))}<span class="sm dim">${usd(s)} of ${usd(a)}${c.target && c.target !== a ? `, target ${usd(c.target)}` : ''}</span></span></button>`; }).join('') || '<p class="dim">Add a category to start.</p>'}</section>
+      <button class="card row" data-a="tab" data-v="goals">${badge(I.goals, 'var(--c7)')}<span class="grow"><b>Savings goals</b><br><span class="sm dim">${usd(sum(goals(), saved))} saved</span></span><span class="lnk">Open</span></button>`;
   },
   goals() {
     return top('Goals', `<button class="lnk" data-a="goal">Add goal</button>`) +
-      `<section style="padding-top:0">${goals().map(g => `<button class="li" data-a="goal" data-v="${g.id}"><div class="row"><b>${esc(g.name)}</b><span class="num">${usd(saved(g))}</span></div>${bar(saved(g), g.target)}<span class="sm dim">${saved(g) >= g.target ? 'Reached' : usd(g.target - saved(g)) + ' to go'} of ${usd(g.target)}${g.star ? '. Starred: gets leftover money' : ''}</span></button>`).join('') || '<p class="dim">Name something worth saving for and add the amount you need.</p>'}</section>
+      `<section style="padding-block:4px">${goals().map(g => `<button class="li" data-a="goal" data-v="${g.id}"><div class="row"><b>${esc(g.name)}</b><span class="num">${usd(saved(g))}</span></div>${bar(saved(g), g.target)}<span class="sm dim">${saved(g) >= g.target ? 'Reached' : usd(g.target - saved(g)) + ' to go'} of ${usd(g.target)}${g.star ? '. Starred: gets leftover money' : ''}</span></button>`).join('') || '<p class="dim">Name something worth saving for and add the amount you need.</p>'}</section>
       <section><h2>Why save</h2><p style="margin-top:6px">Saving a little each month means a big purchase never has to become a debt.</p>${verse(V.lender)}</section>`;
   },
   back() {
     vm = vm && vm >= S.first && vm <= S.cur ? vm : S.cur;
     const pick = `<div class="row" style="margin:14px 0"><button class="icon" data-a="mon" data-v="-1" aria-label="Previous month" ${vm <= S.first ? 'disabled style="opacity:.25"' : ''}>${ic(I.prev)}</button><h2 style="text-align:center">${mName(vm, { month: 'long', year: 'numeric' })}</h2><button class="icon rot" data-a="mon" data-v="1" aria-label="Next month" ${vm >= S.cur ? 'disabled style="opacity:.25"' : ''}>${ic(I.prev)}</button></div>`;
-    return top('Look back') + `<section style="padding-top:0"><div class="seg">${[['break', 'Spending'], ['trend', 'Trend'], ['table', 'Table'], ['hist', 'History']].map(([v, t]) => `<button data-a="view" data-v="${v}" aria-pressed="${v === view}">${t}</button>`).join('')}</div>${view === 'break' || view === 'table' ? pick : ''}${VIEWS[view]()}</section>`;
+    return top('Spending') + `<section><div class="seg">${[['break', 'Categories'], ['trend', 'Trend'], ['table', 'Table'], ['hist', 'History']].map(([v, t]) => `<button data-a="view" data-v="${v}" aria-pressed="${v === view}">${t}</button>`).join('')}</div>${view === 'break' || view === 'table' ? pick : ''}${VIEWS[view]()}</section>`;
   }
 };
 const VIEWS = {
@@ -190,8 +222,8 @@ const VIEWS = {
     const T = totalS(vm), rows = S.cats.map(c => [c, spent(vm, c.id)]).filter(r => r[1]).sort((a, b) => b[1] - a[1]);
     if (!T) return `<p class="dim">No spending logged in ${mName(vm)}.</p>`;
     const nn = sum(spends(vm).filter(t => t.need === 'need'), t => t.amt), w = sum(spends(vm).filter(t => t.need === 'want'), t => t.amt);
-    return `<p class="num" style="font-size:40px;font-weight:700;line-height:1.1">${usd(T)}</p><p class="dim">spent</p>
-      ${rows.map(([c, s]) => `<div class="li"><div class="row"><b>${esc(c.name)}</b><span class="num">${usd(s)}</span></div>${bar(s, rows[0][1])}<span class="sm dim">${Math.round(s / T * 100)}% of spending</span></div>`).join('')}
+    return `${donut(rows, T)}
+      ${rows.map(([c, s]) => `<div class="li row" style="display:flex">${cBadge(c.id)}<span class="grow"><b>${esc(c.name)}</b><br><span class="sm dim">${Math.round(s / T * 100)}% of spending</span></span><span class="num">${usd(s)}</span></div>`).join('')}
       ${nn + w ? `<h2 style="margin-top:20px">Needs and wants</h2><div class="split">${nn ? `<i style="flex:${nn}"></i>` : ''}${nn ? '' : '<i hidden></i>'}${w ? `<i style="flex:${w}"></i>` : ''}</div>${row(`Needs, ${Math.round(nn / (nn + w) * 100)}%`, usd(nn))}${row(`Wants, ${100 - Math.round(nn / (nn + w) * 100)}%`, usd(w))}` : ''}
       ${S.closed[vm] ? `<button class="btn alt w" style="margin-top:20px" data-a="review" data-v="${vm}">Open the ${mName(vm)} review</button>` : ''}`;
   },
@@ -211,6 +243,36 @@ const VIEWS = {
   hist() { return `<label for="q">Search</label><input type="search" id="q" value="${esc(q)}" placeholder="Category, amount, month, need or want"><div id="hl">${histList()}</div>`; }
 };
 const txName = t => t.type === 'spend' ? t.name || cat(t.cat)?.name : t.type === 'draw' ? t.amt > 0 ? 'From savings' : 'Back to savings' : t.name || t.src;
+function txRow(t) {
+  const a = (t.type === 'in' || t.type === 'draw' && t.amt > 0 ? '+' : '') + usd(t.type === 'move' ? Math.abs(t.amt) : t.amt);
+  const inner = `${tBadge(t)}<span class="grow"><b>${esc(t.n)}</b>${t.sub ? `<br><span class="tag">${esc(t.sub)}</span>` : ''}</span><span class="num ${a[0] === '+' ? 'good' : ''}">${a}</span>`;
+  return t.type === 'move' ? `<div class="li row" style="display:flex">${inner}</div>` : `<button class="li row" style="display:flex" data-a="tx" data-v="${t.id}">${inner}</button>`;
+}
+const recRow = r => `<button class="li row" style="display:flex" data-a="rec" data-v="${r.id}">${tBadge(r)}<span class="grow"><b>${esc(r.name)}</b><br><span class="sm dim">${toDate(r.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${inDays(r.date).toLowerCase()}</span></span><span class="num ${r.type === 'in' ? 'good' : ''}">${r.type === 'in' ? '+' : ''}${usd(r.amt)}</span></button>`;
+function donut(rows, T) {
+  const C = 2 * Math.PI * 42, gap = rows.length > 1 ? 1.5 : 0; let at = 0;
+  return `<div class="donut"><svg viewBox="0 0 100 100" role="img" aria-label="${esc(rows.map(([c, s]) => `${c.name} ${Math.round(s / T * 100)}%`).join(', '))}">${rows.map(([c, s]) => { const w = s / T * C, x = `<circle cx="50" cy="50" r="42" fill="none" stroke-width="11" style="stroke:${color(c.id)}" stroke-dasharray="${Math.max(.6, w - gap)} ${C}" stroke-dashoffset="${-at}"/>`; at += w; return x; }).join('')}</svg><p><span class="dim">Spent</span><b class="num">${usd(T)}</b></p></div>`;
+}
+/* This month's running total against last month's. Drag across it to read any day. */
+let G = null;
+function spendCard(now) {
+  const pm = addM(S.cur, -1), has = pm >= S.first && totalS(pm) > 0, n = 31, A = [], B = [];
+  for (let d = 1; d <= now; d++) A.push(cum(S.cur, d)); if (has) for (let d = 1; d <= lastDay(pm); d++) B.push(cum(pm, d));
+  const M = Math.max(1, ...A, ...B) * 1.08, X = d => (d - 1) / (n - 1) * 100, Y = v => 100 - v / M * 100, path = V => V.map((v, i) => `${i ? 'L' : 'M'}${X(i + 1).toFixed(2)} ${Y(v).toFixed(2)}`).join('');
+  G = { A, B, X, Y, now, pm, has };
+  return `<p class="dim" id="gl"></p><p class="amt num" id="gv" style="font-size:32px"></p><p class="sm" id="gd"></p>
+    <div class="graph" id="graph"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Running total of spending this month${has ? ' compared with last month' : ''}">${has ? `<path d="${path(B)}" class="p2"/>` : ''}${A.length > 1 ? `<path d="${path(A)}L${X(now)} 100L0 100Z" class="pa"/><path d="${path(A)}" class="p1"/>` : ''}</svg><i class="cur" id="gc"></i><i class="dot" id="gp"></i></div>
+    <div class="row sm dim"><span>1</span><span style="flex:none">31</span></div>
+    <div class="key sm"><span><i style="background:var(--accent)"></i>${mName(S.cur)}</span>${has ? `<span><i style="background:var(--base)"></i>${mName(pm)}</span>` : ''}</div>`;
+}
+function graphAt(d) {
+  if (!G || !$('#graph')) return;
+  const v = G.A[Math.min(d, G.now) - 1], live = d === G.now, sh = mName(S.cur, { month: 'short' }), b = G.has ? G.B[Math.min(d, G.B.length) - 1] : 0, df = v - b;
+  $('#gl').textContent = live ? 'Spent this month' : `Spent by ${sh} ${d}`; $('#gv').textContent = usd(v);
+  const e = $('#gd'); e.className = 'sm ' + (!G.has ? 'dim' : df > 0 ? 'red' : 'good');
+  e.textContent = !G.has ? 'Next month this compares the two months' : df === 0 ? `Same as ${mName(G.pm)} at this point` : `${usd(Math.abs(df))} ${df > 0 ? 'more' : 'less'} than ${mName(G.pm)} at this point`;
+  $('#gc').style.left = $('#gp').style.left = G.X(d) + '%'; $('#gp').style.top = G.Y(v) + '%'; $('#gc').style.opacity = live ? 0 : 1;
+}
 function histList() {
   const w = q.toLowerCase().replace(/[$,]/g, '').split(/\s+/).filter(Boolean);
   const all = [...S.tx.map(t => ({ ...t, n: txName(t), sub: t.type === 'spend' ? [t.name && cat(t.cat)?.name, t.need && (t.need === 'need' ? 'Need' : 'Want')].filter(Boolean).join(', ') : t.type === 'in' ? 'Money in' : '' })),
@@ -220,9 +282,8 @@ function histList() {
   if (!all.length) return `<p class="dim" style="margin-top:16px">${S.tx.length ? 'Nothing matches that search.' : 'Nothing logged yet.'}</p>`;
   const sp = sum(all.filter(t => t.type === 'spend'), t => t.amt); let d = '';
   return (w.length ? `<p class="dim" style="margin-top:12px">${all.length} found, ${usd(sp)} spent</p>` : '') + all.slice(0, 300).map(t => {
-    const h = t.date !== d ? `<p class="grp">${dName(d = t.date)}${t.date.slice(0, 4) !== today().slice(0, 4) ? ', ' + t.date.slice(0, 4) : ''}</p>` : '', a = (t.type === 'spend' ? '' : t.type === 'move' ? '' : t.amt > 0 ? '+' : '') + usd(t.type === 'move' ? Math.abs(t.amt) : t.amt);
-    const inner = `<span><b>${esc(t.n)}</b>${t.sub ? `<br><span class="tag">${esc(t.sub)}</span>` : ''}</span><span class="num">${a}</span>`;
-    return h + (t.type === 'move' ? `<div class="li row" style="display:flex">${inner}</div>` : `<button class="li row" style="display:flex" data-a="tx" data-v="${t.id}">${inner}</button>`);
+    const h = t.date !== d ? `<p class="grp">${dName(d = t.date)}${t.date.slice(0, 4) !== today().slice(0, 4) ? ', ' + t.date.slice(0, 4) : ''}</p>` : '';
+    return h + txRow(t);
   }).join('') + (all.length > 300 ? '<p class="dim">Showing the newest 300. Search to find older ones.</p>' : '');
 }
 
@@ -310,7 +371,10 @@ function drawSheet(t = {}) {
 }
 function recSheet(id) {
   const r = S.rec.find(r => r.id === id);
-  sheet(form('Repeating item', `<label for="rn">Name</label><input type="text" id="rn" maxlength="40" value="${esc(r.name)}"><label for="ra">Amount</label>${money('ra', r.amt)}<p class="dim" style="margin-top:14px">Next added ${dName(`${r.next}-${p2(Math.min(r.day, lastDay(r.next)))}`)}. Changes don’t affect past entries.</p><button type="button" class="del" style="margin-top:8px" data-a="delrec" data-v="${id}">Stop repeating</button>`, 'Save', 'rec', `data-id="${id}"`));
+  sheet(form(r ? 'Edit repeating item' : 'Add a bill', `<label for="rn">Name</label><input type="text" id="rn" maxlength="40" value="${esc(r?.name)}" placeholder="Phone plan"><label for="ra">Amount each month</label>${money('ra', r?.amt)}
+    <label for="rd">Day of the month</label><select id="rd">${Array.from({ length: 31 }, (_, i) => `<option ${i + 1 === (r?.day || +today().slice(8)) ? 'selected' : ''}>${i + 1}</option>`).join('')}</select>
+    ${r?.type === 'in' ? '' : `<p class="lab">Category</p>${chips('cat', cats().map(c => [c.id, c.name]), r?.cat || cats()[0]?.id)}<p class="lab">Need or want</p>${chips('need', [['need', 'Need'], ['want', 'Want']], r?.need || 'need')}`}
+    ${r ? `<p class="dim sm" style="margin-top:14px">Next one is ${dName(recDate(r))}. Changes don’t affect past entries.</p><button type="button" class="del" data-a="delrec" data-v="${id}">Stop repeating</button>` : '<p class="dim sm" style="margin-top:14px">It logs itself on that day each month. If the day has already passed, it starts next month.</p>'}`, 'Save', 'rec', `data-id="${id || ''}"`));
 }
 function settings() {
   sheet(form('Settings', `<label for="sb">Savings balance now</label>${money('sb', savingsNow())}<label for="sd">Amount to use each month</label>${money('sd', S.draw)}<div class="note"><b>This budget lives only on this phone</b><p>Deleting the app or clearing Safari’s website data erases it for good.</p></div><button type="button" class="del" style="margin-top:16px" data-a="wipe1">Erase everything and start over</button><p class="dim sm" style="margin-top:10px">Bible verses are from the Berean Standard Bible, which is in the public domain.</p>`, 'Save', 'settings'));
@@ -380,8 +444,12 @@ const FORMS = {
     done('Saved'); if (!old && !out && pool() > 0) assignSheet();
   },
   rec(f) {
-    const r = S.rec.find(r => r.id === f.dataset.id), n = $('#rn').value.trim(), a = cents($('#ra').value);
-    if (!n || !a) return err('Enter a name and an amount.'); r.name = n; r.amt = a; done('Saved');
+    let r = S.rec.find(r => r.id === f.dataset.id); const name = $('#rn').value.trim(), amt = cents($('#ra').value), day = +$('#rd').value;
+    if (!name || !amt) return err('Enter a name and an amount.'); if (r?.type !== 'in' && !picked('cat')) return err('Pick a category.');
+    if (!r) { S.rec.push(r = { id: uid(), type: 'spend', next: Math.min(day, lastDay(S.cur)) >= +today().slice(8) ? S.cur : addM(S.cur, 1) }); }
+    Object.assign(r, { name, amt, day });
+    if (r.type === 'spend') { r.cat = picked('cat'); r.need = cat(r.cat).giving ? null : picked('need'); }
+    addRepeats(S.cur, today()); done('Saved');
   },
   settings() {
     const b = cents($('#sb').value), d = cents($('#sd').value); if (Number.isNaN(b + d)) return err('Use numbers only, like 45 or 45.50.');
@@ -393,11 +461,11 @@ function remove(msg, fn) { const was = JSON.stringify(S); fn(); done(msg, () => 
 
 /* ---------- actions ---------- */
 const ACT = {
-  tab: v => { tab = v; render(); scrollTo(0, 0); }, add: () => txSheet(), close, assign: assignSheet, cat: catSheet, goal: goalSheet, rec: recSheet, settings, draw: () => drawSheet(),
+  tab: v => { if (v === 'hist') { v = 'back'; view = 'hist'; } tab = v; render(); scrollTo(0, 0); }, add: () => txSheet(), close, assign: assignSheet, cat: catSheet, goal: goalSheet, rec: recSheet, settings, draw: () => drawSheet(),
   view: v => { view = v; render(); }, mon: v => { vm = addM(vm, +v); render(); }, tip: () => { tipN++; const y = scrollY; render(); scrollTo(0, y); },
   tx: v => { const t = S.tx.find(t => t.id === v); t.type === 'draw' ? drawSheet(t) : txSheet(t); },
   type: v => { const a = $('#amt').value; txSheet({}, v); $('#amt').value = a; warn(); },
-  pick: (v, b) => { b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); if (b.parentElement.dataset.group === 'cat') { $('#nw').hidden = !!cat(v)?.giving; const n = S.last[v]; if (n) $('[data-group=need]').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === n)); } warn(); },
+  pick: (v, b) => { b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); if (b.parentElement.dataset.group === 'cat') { if ($('#nw')) $('#nw').hidden = !!cat(v)?.giving; const n = S.last[v]; if (n) $('[data-group=need]').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === n)); } warn(); },
   deltx: v => remove('Entry deleted', () => S.tx = S.tx.filter(t => t.id !== v)),
   delrec: v => remove('It won’t repeat anymore', () => S.rec = S.rec.filter(r => r.id !== v)),
   delcat: v => remove('Category removed', () => { cat(v).gone = true; S.rec = S.rec.filter(r => r.cat !== v); if (S.A[S.cur]) S.A[S.cur][v] = Math.min(assigned(S.cur, v), spent(S.cur, v)); if (S.last.cat === v) delete S.last.cat; }),
@@ -421,6 +489,7 @@ document.addEventListener('input', e => {
   else if (i === 'tc') { trendCat = e.target.value; render(); $('#tc').focus(); }
   else if (i === 's1' || i === 's2') { S.savings = cents($('#s1').value) || 0; S.draw = cents($('#s2').value) || 0; $('#run').innerHTML = runNote(); }
 });
+for (const ev of ['pointerdown', 'pointermove']) document.addEventListener(ev, e => { const g = e.target.closest?.('#graph'); if (!g) { if (ev === 'pointerdown' && $('#graph')) graphAt(G.now); return; } const b = g.getBoundingClientRect(); graphAt(Math.max(1, Math.min(G.now, Math.round((e.clientX - b.left) / b.width * 30) + 1))); });
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') close(); });
 $('#sheet').addEventListener('close', () => { if (S.review && S.ready && $('#sheet').querySelector('[data-a=donereview]')) { S.review = null; save(); } });
 
@@ -429,13 +498,15 @@ function render() {
   $('#app').style.paddingBottom = S.ready ? '' : 0;
   if (!S.ready) { $('#app').innerHTML = setup(); scrollTo(0, 0); return; }
   $('#app').innerHTML = (S.sample ? '<div class="sample row"><span>These are sample numbers.</span><button class="lnk" data-a="wipe2">Start my own</button></div>' : '') + (saveFailed ? '<p class="sample red">This browser isn’t saving your changes. Turn off Private Browsing or free up space.</p>' : '') + SCREENS[tab]();
-  n.innerHTML = `<div>${[['home', 'Home'], ['budget', 'Budget'], ['add'], ['goals', 'Goals'], ['back', 'Look back']].map(([k, t]) => t ? `<button data-a="tab" data-v="${k}" ${k === tab ? 'aria-current="page"' : ''}>${ic(I[k])}${t}</button>` : `<button class="add" data-a="add" aria-label="Add spending or money">${ic(I.add, 28)}</button>`).join('')}</div>`;
+  n.innerHTML = `<div>${[['home', 'Dashboard'], ['budget', 'Budget'], ['add'], ['rec', 'Recurring'], ['back', 'Spending']].map(([k, t]) => t ? `<button data-a="tab" data-v="${k}" ${k === tab ? 'aria-current="page"' : ''}>${ic({ rec: I.repeat, back: I.pie }[k] || I[k])}${t}</button>` : `<button class="add" data-a="add" aria-label="Add spending or money">${ic(I.add, 28)}</button>`).join('')}</div>`;
+  if (tab === 'home') graphAt(G.now);
 }
 
 /* ---------- sample data ---------- */
 function sample() {
   S = blank(); Object.assign(S, { ready: true, sample: true, savings: 420000, draw: 30000 });
-  const [gv, fd, gs, sc] = S.cats; [gv.target, fd.target, gs.target, sc.target] = [4000, 18000, 9000, 6000];
+  S.cats.push({ id: uid(), name: 'Phone and subscriptions', target: 3700, giving: false });
+  const [gv, fd, gs, sc, ph] = S.cats; [gv.target, fd.target, gs.target, sc.target] = [4000, 18000, 9000, 6000];
   const now = mon(today()), day = +today().slice(8), g = { id: uid(), name: 'New laptop', target: 90000, start: 25000, star: true };
   S.goals = [g, { id: uid(), name: 'Mission trip', target: 60000, start: 8000 }];
   S.first = S.cur = addM(now, -3);
@@ -445,9 +516,10 @@ function sample() {
     T(m, 1, 'draw', 30000, {}); T(m, 1, 'in', 5000, { src: 'Family or gift' }); T(m, 1, 'in', 6000 + k * 100, { src: 'Odd job' });
     const s = suggest(pool()); S.A[m] = {}; cats().forEach(c => S.A[m][c.id] = s[c.id]); if (s.goal) S.moves.push({ id: uid(), goal: g.id, amt: s.goal, date: m + '-01', why: 'add' });
     T(m, 1, 'spend', 4000, { cat: gv.id }); T(m, 2, 'spend', 4200 + k * 60, { cat: fd.id, need: 'need' }); T(m, 3, 'spend', 3150, { cat: gs.id, need: 'need' });
-    T(m, 6, 'spend', 1245, { cat: fd.id, need: 'want' }); T(m, 9, 'spend', 3999 + k * 50, { cat: sc.id, need: 'need' }); T(m, 13, 'spend', 3875 + k * 70, { cat: fd.id, need: 'need' }); T(m, 17, 'spend', 3320, { cat: gs.id, need: 'need' }); T(m, 21, 'spend', 1460, { cat: fd.id, need: 'want' });
+    T(m, 6, 'spend', 1245, { cat: fd.id, need: 'want' }); T(m, 9, 'spend', 3999 + k * 50, { cat: sc.id, need: 'need' }); T(m, 13, 'spend', 3875 + k * 70, { cat: fd.id, need: 'need' }); T(m, 15, 'spend', 2500, { cat: ph.id, need: 'need', name: 'Phone plan' }); T(m, 29, 'spend', 1199, { cat: ph.id, need: 'want', name: 'Music plan' }); T(m, 17, 'spend', 3320, { cat: gs.id, need: 'need' }); T(m, 21, 'spend', 1460, { cat: fd.id, need: 'want' });
     if (m < now) closeMonth();
   });
+  for (const [name, amt, dd, need] of [['Phone plan', 2500, 15, 'need'], ['Music plan', 1199, 29, 'want']]) S.rec.push({ id: uid(), type: 'spend', name, amt, cat: ph.id, need, day: dd, next: dd <= day ? addM(now, 1) : now });
   S.review = null; for (let i = 0; i < 6; i++) { const d = new Date(); d.setDate(d.getDate() - 7 * i); S.weeks.push(week(d)); }
   tab = 'home'; save(); render(); scrollTo(0, 0);
 }
